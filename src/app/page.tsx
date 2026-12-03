@@ -559,201 +559,269 @@ export default function Home() {
     );
   }
 
-  if (!result || !context || !templateResult || !cisResult || !locationResult || !personaResult || !scorecard) {
-    if (completion?.takeover && completionPanel) {
-      return (
-        <div className="flex items-center justify-center py-24">
-          {completionPanel}
-        </div>
-      );
-    }
+  // ── Run just finished, first result ──────────────────────────────────
+  if (completionPanel && completion?.takeover) {
     return (
-      <div className="flex items-center justify-center py-32">
-        {loading && runPlan ? (
-          <RunProgress steps={runPlan.steps} current={progress} note={runPlan.note} />
-        ) : (
-          <div className="text-red-400">{error || "Analysis failed"}</div>
-        )}
+      <div className="flex flex-col items-center justify-center py-24">
+        {completionPanel}
       </div>
     );
   }
 
-  const handleExportPptx = async () => {
-    setProgress("Preparing PowerPoint...");
-    try {
-      const logo = logoBase64 ?? await loadDefaultLogo();
-      if (!logoBase64) setLogoBase64(logo);
-      await exportToPowerPoint(result, templateResult, cisResult, context, locationResult, logo, compositeScore);
-    } finally {
-      setProgress("");
-    }
-  };
+  // ── Tab definitions ──────────────────────────────────────────────────
+  const tabs = [
+    { key: "dashboard" as const, label: "Dashboard", icon: LayoutDashboard },
+    { key: "policies" as const, label: "Policies", icon: FileText },
+    { key: "findings" as const, label: "Findings", icon: AlertTriangle },
+    { key: "templates" as const, label: "Templates", icon: Layers },
+    { key: "baseline" as const, label: "Baseline Gap", icon: GitCompareArrows },
+    { key: "cis" as const, label: "CIS", icon: CheckSquare },
+    { key: "locations" as const, label: "Locations", icon: MapPin },
+    { key: "personas" as const, label: "Personas", icon: Users },
+    { key: "ms-learn" as const, label: "MS Learn", icon: BookOpen },
+    { key: "policyPlans" as const, label: "Policy Plans (Preview)", icon: FlaskConical },
+  ];
+
+  // ── Results View ──────────────────────────────────────────────────────
+  const tenantName =
+    context?.tenantDisplayName ??
+    accounts[0]?.username?.split("@")[1] ??
+    "Unknown";
+  const tenantId = context?.tenantId ?? accounts[0]?.tenantId ?? "";
+  if (!result) return null;
 
   return (
-    <div>
-      {/* Completion card for re-scans; first-run takeover is handled above. */}
-      {completion && !completion.takeover && (
-        <div className="mb-6">{completionPanel}</div>
-      )}
-      {/* Header */}
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">
-            Conditional Access Assessment
-          </h1>
-          <p className="mt-1 text-sm text-gray-400">
-            {context.policies.length} policies analyzed
-            {customRepoDisplay && (
-              <span className="ml-2 text-blue-400">
-                · Custom framework: {customRepoDisplay}
-              </span>
-            )}
+    <div className="space-y-6">
+      {/* Tenant Identity Banner */}
+      <div className="rounded-xl border border-gray-800 bg-gray-900 px-5 py-4">
+        <p className="text-sm text-gray-400">
+          CA Policy Analysis for
+        </p>
+        <h2 className="text-xl font-bold text-white mt-0.5">
+          {tenantName}
+        </h2>
+        {tenantId && (
+          <p className="text-xs text-gray-600 font-mono mt-1">
+            Tenant ID: {tenantId}
           </p>
+        )}
+      </div>
+
+      {/* Tab Bar + Actions */}
+      <div className="space-y-2">
+        {/* Scrollable tab strip - icons only on mobile, icons + labels on sm+ */}
+        <div className="min-w-0 flex-1 overflow-x-auto scrollbar-hide">
+          <div className="inline-flex gap-1 rounded-lg bg-gray-900 p-1">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  title={tab.label}
+                  className={cn(
+                    "flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium transition-colors sm:px-3",
+                    activeTab === tab.key
+                      ? "bg-gray-800 text-white"
+                      : "text-gray-400 hover:text-white"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-700 px-3 py-2 text-xs text-gray-400 hover:bg-gray-800">
-            <input
-              type="checkbox"
-              checked={hideMicrosoft}
-              onChange={(e) => setHideMicrosoft(e.target.checked)}
-              className="accent-blue-500"
-            />
-            Hide Microsoft-Managed
-          </label>
+
+        {/* Action buttons - icon-only on mobile */}
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => runAnalysis(includeSignInLogs)}
-            disabled={loading || !isAuthenticated}
-            title={!isAuthenticated ? "Sign in to re-scan the tenant" : undefined}
-            className="flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-300 hover:bg-gray-800 disabled:opacity-50"
+            disabled={loading}
+            title="Re-scan"
+            className="flex items-center gap-2 rounded-lg border border-gray-700 px-2.5 py-2 text-sm text-gray-300 hover:bg-gray-800 transition-colors sm:px-3"
           >
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
-            Re-scan
+            <span className="hidden sm:inline">Re-scan</span>
           </button>
+          {/* Only when the scan didn't run - otherwise plain Re-scan already is
+              the full run and this would be a second button doing the same. */}
+          {isAuthenticated && !context?.unregisteredSignInApps && (
+            <button
+              onClick={() => runAnalysis(true)}
+              disabled={loading}
+              title="Re-scan with sign-in logs (requests AuditLog.Read.All)"
+              className="flex items-center gap-2 rounded-lg border border-gray-700 px-2.5 py-2 text-sm text-gray-300 hover:bg-gray-800 transition-colors sm:px-3"
+            >
+              <ScanSearch className="h-4 w-4" />
+              <span className="hidden sm:inline">Re-scan with sign-in logs</span>
+            </button>
+          )}
           <button
             onClick={exportResults}
-            className="flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-300 hover:bg-gray-800"
+            title="Export JSON"
+            className="flex items-center gap-2 rounded-lg border border-gray-700 px-2.5 py-2 text-sm text-gray-300 hover:bg-gray-800 transition-colors sm:px-3"
           >
             <Download className="h-4 w-4" />
-            JSON
+            <span className="hidden sm:inline">JSON</span>
           </button>
           <button
-            onClick={() => exportToExcel(result, templateResult, cisResult, context, locationResult, compositeScore)}
-            className="flex items-center gap-2 rounded-lg border border-green-700/60 bg-green-900/20 px-3 py-2 text-sm text-green-300 hover:bg-green-900/40"
+            onClick={() => result && exportToExcel(result, cisResult, compositeScore, { hideMicrosoftPolicies: hideMicrosoft, tenantDisplayName: tenantName, tenantId, resolverMaps: context ? { directoryObjects: context.directoryObjects, servicePrincipals: context.servicePrincipals } : undefined })}
+            title="Export Excel"
+            className="flex items-center gap-2 rounded-lg border border-gray-700 px-2.5 py-2 text-sm text-gray-300 hover:bg-gray-800 transition-colors sm:px-3"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            Excel
+            <span className="hidden sm:inline">Excel</span>
           </button>
           <button
-            onClick={handleExportPptx}
-            className="flex items-center gap-2 rounded-lg border border-orange-700/60 bg-orange-900/20 px-3 py-2 text-sm text-orange-300 hover:bg-orange-900/40"
+            onClick={async () => {
+              if (!result) return;
+              // Load default logo on first export (retry if previous attempt failed)
+              let logo = logoBase64;
+              if (!logo) {
+                logo = await loadDefaultLogo();
+                if (logo) setLogoBase64(logo);
+              }
+              await exportToPowerPoint(result, cisResult, compositeScore, {
+                hideMicrosoftPolicies: hideMicrosoft,
+                logoBase64: logo,
+                tenantDisplayName: tenantName,
+                tenantId,
+                resolverMaps: context ? { directoryObjects: context.directoryObjects, servicePrincipals: context.servicePrincipals } : undefined,
+                personaResult,
+                scorecard,
+                baselineGap: baselineGapResult,
+              });
+            }}
+            title="Export PowerPoint"
+            className="flex items-center gap-2 rounded-lg border border-gray-700 px-2.5 py-2 text-sm text-gray-300 hover:bg-gray-800 transition-colors sm:px-3"
           >
             <Presentation className="h-4 w-4" />
-            PowerPoint
+            <span className="hidden sm:inline">PPTX</span>
           </button>
         </div>
       </div>
 
-      {/* Loading overlay */}
       {loading && runPlan && (
-        <div className="mb-6 flex justify-center rounded-lg border border-gray-800 bg-gray-900/80 p-5">
+        <div className="rounded-xl border border-gray-800 bg-gray-900 px-5 py-5">
           <RunProgress steps={runPlan.steps} current={progress} note={runPlan.note} />
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-gray-800">
-        <TabButton active={activeTab === "dashboard"} onClick={() => setActiveTab("dashboard")} icon={<LayoutDashboard className="h-4 w-4" />} label="Dashboard" />
-        <TabButton active={activeTab === "policies"} onClick={() => setActiveTab("policies")} icon={<FileText className="h-4 w-4" />} label={`Policies (${context.policies.length})`} />
-        <TabButton active={activeTab === "findings"} onClick={() => setActiveTab("findings")} icon={<AlertTriangle className="h-4 w-4" />} label={`Findings (${result.findings.length})`} />
-        <TabButton active={activeTab === "templates"} onClick={() => setActiveTab("templates")} icon={<Layers className="h-4 w-4" />} label="Templates" />
-        <TabButton active={activeTab === "baseline"} onClick={() => setActiveTab("baseline")} icon={<GitCompareArrows className="h-4 w-4" />} label="Baseline Gap" />
-        <TabButton active={activeTab === "cis"} onClick={() => setActiveTab("cis")} icon={<CheckSquare className="h-4 w-4" />} label="CIS" />
-        <TabButton active={activeTab === "locations"} onClick={() => setActiveTab("locations")} icon={<MapPin className="h-4 w-4" />} label="Locations" />
-        <TabButton active={activeTab === "personas"} onClick={() => setActiveTab("personas")} icon={<Users className="h-4 w-4" />} label="Personas" />
-        <TabButton active={activeTab === "policyPlans"} onClick={() => setActiveTab("policyPlans")} icon={<FlaskConical className="h-4 w-4" />} label="Policy Plans" />
-        <TabButton active={activeTab === "ms-learn"} onClick={() => setActiveTab("ms-learn")} icon={<BookOpen className="h-4 w-4" />} label="MS Learn" />
-      </div>
-
-      {/* Content */}
-      {activeTab === "dashboard" && <Dashboard result={result} context={context} personaResult={personaResult} zeroTrustScorecard={scorecard} compositeScore={compositeScore} onNavigate={(tab) => setActiveTab(tab as ViewTab)} />}
-      {activeTab === "policies" && <PolicyList policies={context.policies} hideMicrosoft={hideMicrosoft} />}
-      {activeTab === "findings" && <FindingsList findings={result.findings} policies={context.policies} />}
-      {activeTab === "templates" && <TemplatesView result={templateResult} context={context} onLoadGitHub={handleLoadGitHub} customRepoDisplay={customRepoDisplay} onReset={handleResetTemplates} />}
-      {activeTab === "baseline" && <BaselineGapView result={baselineGapResult} category={baselineCategory} onCategoryChange={setBaselineCategory} />}
-      {activeTab === "cis" && <CISView result={cisResult} />}
-      {activeTab === "locations" && <LocationsView result={locationResult} />}
-      {activeTab === "personas" && <PersonaView result={personaResult} context={context} />}
-      {activeTab === "policyPlans" && <PolicyPlansView context={context} analysis={result} />}
-      {activeTab === "ms-learn" && (
-        <div className="rounded-lg border border-gray-800 bg-gray-900 p-8 text-center">
-          <BookOpen className="mx-auto mb-4 h-10 w-10 text-blue-400" />
-          <h3 className="text-lg font-semibold text-white">Microsoft Learn</h3>
-          <p className="mt-2 text-sm text-gray-400">
-            Explore official Microsoft documentation for Conditional Access.
-          </p>
-          <a
-            href="https://learn.microsoft.com/en-us/entra/identity/conditional-access/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700"
-          >
-            Open Microsoft Learn
-          </a>
+      {!loading && completionPanel && (
+        <div className="rounded-xl border border-gray-800 bg-gray-900 px-5 py-8">
+          {completionPanel}
         </div>
+      )}
+
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {/* Tab Content */}
+      {activeTab === "dashboard" && <Dashboard result={result} compositeScore={compositeScore} licenses={context?.licenses} scorecard={scorecard} />}
+      {activeTab === "policies" && (
+        <PolicyList results={result.policyResults} hideMicrosoft={hideMicrosoft} onToggleHideMicrosoft={setHideMicrosoft} resolverMaps={context ? { directoryObjects: context.directoryObjects, servicePrincipals: context.servicePrincipals } : undefined} policySignInMatches={context?.policySignInMatches} />
+      )}
+      {activeTab === "findings" && (
+        <FindingsList
+          findings={result.findings}
+          title="All Findings"
+          tenantDisplayName={tenantName}
+          tenantId={tenantId}
+        />
+      )}
+      {activeTab === "templates" && templateResult && (
+        <TemplatesView result={templateResult} customRepoDisplay={customRepoDisplay} onLoadGitHub={handleLoadGitHub} onResetTemplates={handleResetTemplates} categoryFilter={baselineCategory} onCategoryFilterChange={setBaselineCategory} />
+      )}
+      {activeTab === "baseline" && baselineGapResult && (
+        <BaselineGapView result={baselineGapResult} baselineLabel={baselineCategory === "lewis-barry" ? "Lewis Barry - Baseline" : (customRepoDisplay ?? "built-in template set")} templateResult={templateResult} />
+      )}
+      {activeTab === "cis" && cisResult && (
+        <CISView result={cisResult} />
+      )}
+      {activeTab === "locations" && locationResult && (
+        <LocationsView result={locationResult} />
+      )}
+      {activeTab === "personas" && personaResult && (
+        <PersonaView result={personaResult} />
+      )}
+      {activeTab === "ms-learn" && result && (
+
+        <ExclusionsView findings={result.exclusionFindings} />
+      )}
+      {activeTab === "policyPlans" && context && (
+        <PolicyPlansView
+          plans={context.policyPlans}
+          policies={context.policies}
+          context={{ namedLocations: context.namedLocations, servicePrincipals: context.servicePrincipals }}
+          resolverMaps={{ directoryObjects: context.directoryObjects, servicePrincipals: context.servicePrincipals }}
+        />
       )}
     </div>
   );
 }
 
+// Shown before connecting (decides which scopes consent covers) and before
+// running (decides whether the scan happens).
 function SignInScanToggle({
   checked,
   onChange,
   className,
 }: {
   checked: boolean;
-  onChange: (checked: boolean) => void;
+  onChange: (next: boolean) => void;
   className?: string;
 }) {
   return (
-    <label
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
       className={cn(
-        "flex max-w-md cursor-pointer items-start gap-3 rounded-lg border border-gray-800 bg-gray-950/60 p-3 text-left",
+        "flex w-full max-w-lg items-start gap-3 rounded-xl border p-4 text-left transition-colors",
+        checked
+          ? "border-blue-500/40 bg-blue-500/5"
+          : "border-gray-800 bg-gray-900 hover:border-gray-700",
         className
       )}
     >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 accent-blue-500"
-      />
+      <span
+        className={cn(
+          "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
+          checked ? "bg-blue-600" : "bg-gray-700"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform",
+            checked && "translate-x-4"
+          )}
+        />
+      </span>
       <span>
-        <span className="block text-xs font-medium text-gray-300">
-          Include sign-in log scan
+        <span
+          className={cn(
+            "flex flex-wrap items-center gap-2 text-sm font-medium",
+            checked ? "text-white" : "text-gray-300"
+          )}
+        >
+          Scan sign-in logs
+          <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+            slower
+          </span>
         </span>
-        <span className="mt-1 block text-xs text-gray-600">
-          {checked
-            ? "Adds AuditLog.Read.All. Detects unregistered apps and client-ID gaps, but takes longer."
-            : "Fastest and least-privileged mode. Uses the three core read-only permissions only."}
+        <span className="mt-1 block text-xs text-gray-500">
+          Finds enterprise apps that sign in but have no service principal - those
+          sit outside every Conditional Access policy, so they never show up as a
+          gap. Needs <code className="text-gray-400">AuditLog.Read.All</code> (admin
+          consent) and Entra ID P1.
         </span>
       </span>
-    </label>
-  );
-}
-
-function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm transition-colors",
-        active
-          ? "border-blue-500 text-blue-400"
-          : "border-transparent text-gray-500 hover:text-gray-300"
-      )}
-    >
-      {icon}
-      {label}
     </button>
   );
 }
