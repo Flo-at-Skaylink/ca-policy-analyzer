@@ -42,37 +42,35 @@ function isMicrosoftManaged(pr: PolicyResult): boolean {
   return name.startsWith("microsoft-managed") || name.startsWith("[microsoft");
 }
 
-/** Load the default logo from public/logo.png as a base64 data URI */
+/** Load the white Skaylink wordmark as a base64 data URI for the PPTX cover. */
 export async function loadDefaultLogo(): Promise<string | null> {
-  try {
-    // Try multiple paths to handle both local dev and GitHub Pages deployment.
-    // logo.png in public/ is the Conditionalaccess.tech brand logo.
-    const base = `${window.location.origin}/ca-policy-analyzer`;
-    const candidates = [
-      `${window.location.origin}${window.location.pathname.replace(/\/[^/]*$/, "")}/logo.png`,
-      `${base}/logo.png`,
-      `${window.location.origin}/logo.png`,
-      `${base}/docs/screenshots/Conditionalaccess.tech.png`,
-    ];
+  if (typeof window === "undefined") return null;
 
-    for (const url of candidates) {
-      try {
-        const resp = await fetch(url);
-        if (!resp.ok) continue;
-        const contentType = resp.headers.get("content-type") ?? "";
-        if (!contentType.startsWith("image/")) continue;
-        const blob = await resp.blob();
-        return new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        });
-      } catch {
-        continue;
-      }
-    }
-    return null;
+  try {
+    // NEXT_PUBLIC_BASE_PATH is injected by next.config.ts for the static
+    // GitHub Pages build and remains empty during local development.
+    const configuredBasePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    const normalizedBasePath = configuredBasePath
+      ? `/${configuredBasePath.replace(/^\/+|\/+$/g, "")}`
+      : "";
+    const logoUrl = new URL(
+      `${normalizedBasePath}/branding/skaylink-logo-white.svg`,
+      window.location.origin,
+    );
+
+    const response = await fetch(logoUrl);
+    if (!response.ok) return null;
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.startsWith("image/")) return null;
+
+    const blob = await response.blob();
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
   } catch {
     return null;
   }
@@ -296,23 +294,28 @@ export async function exportToPowerPoint(
     : analysis.policyResults;
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "CA Policy Analyzer";
+  pptx.company = "Skaylink GmbH";
   pptx.title = "Conditional Access Policy Analysis";
 
   // ── Slide 1: Title ──────────────────────────────────────────────────
   const titleSlide = pptx.addSlide();
   titleSlide.background = { color: COLORS.bg };
 
-  // Logo - top-right corner. Logo is 1024×1024 (square) so keep 1:1 aspect ratio.
-  // Slide width = 10" (pptxgenjs default). Logo at 1.8" square, 0.3" from right/top edge.
+  // White Skaylink wordmark - top-right corner on the dark cover.
+  // Keep the SVG's 166.6:42.03 aspect ratio; do not crop or force it into a square.
   const logoData = options?.logoBase64;
-  const LOGO_SIZE = 1.8; // inches - square
+  const WIDE_SLIDE_WIDTH = 13.333;
+  const LOGO_WIDTH = 2.4;
+  const LOGO_ASPECT_RATIO = 166.6 / 42.03;
+  const LOGO_HEIGHT = LOGO_WIDTH / LOGO_ASPECT_RATIO;
+  const LOGO_RIGHT_MARGIN = 0.55;
   if (logoData) {
     titleSlide.addImage({
       data: logoData,
-      x: 7.9,  // 10 - 1.8 - 0.3 = right-aligned with margin
-      y: 0.3,
-      w: LOGO_SIZE,
-      h: LOGO_SIZE,
+      x: WIDE_SLIDE_WIDTH - LOGO_RIGHT_MARGIN - LOGO_WIDTH,
+      y: 0.5,
+      w: LOGO_WIDTH,
+      h: LOGO_HEIGHT,
     });
   }
 
@@ -371,29 +374,6 @@ export async function exportToPowerPoint(
     fontFace: "Arial",
     color: COLORS.muted,
   });
-  if (!logoData) {
-    // Placeholder hint when no logo is provided
-    titleSlide.addShape("rect" as PptxGenJS.ShapeType, {
-      x: 8.1,
-      y: 0.3,
-      w: 1.8,
-      h: 1.8,
-      fill: { color: COLORS.card },
-      rectRadius: 0.1,
-      line: { color: COLORS.muted, dashType: "dash", width: 1 },
-    });
-    titleSlide.addText("Your Logo Here", {
-      x: 8.1,
-      y: 0.95,
-      w: 1.8,
-      h: 0.5,
-      fontSize: 11,
-      fontFace: "Arial",
-      color: COLORS.muted,
-      align: "center",
-    });
-  }
-
   // ── Slide 2: Executive Summary ──────────────────────────────────────
   const summarySlide = pptx.addSlide();
   summarySlide.background = { color: COLORS.bg };
@@ -1299,4 +1279,3 @@ function addPersonaDetailSlide(
     }
   }
 }
-

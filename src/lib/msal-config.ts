@@ -10,7 +10,7 @@ import { Configuration, LogLevel, RedirectRequest } from "@azure/msal-browser";
 // The client ID for a multi-tenant SPA (register in Entra ID → App registrations)
 // Override via NEXT_PUBLIC_MSAL_CLIENT_ID env var if you fork this project
 const CLIENT_ID =
-  process.env.NEXT_PUBLIC_MSAL_CLIENT_ID || "b8fe9cbf-f32d-4af7-87ae-0781bc0126c7";
+  process.env.NEXT_PUBLIC_MSAL_CLIENT_ID || "d2047e2f-68fe-4abf-9daf-ddd544b9fa6f";
 
 // Auto-detect redirect URI at runtime so it works on both localhost and GitHub Pages
 const REDIRECT_URI =
