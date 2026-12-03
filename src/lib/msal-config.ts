@@ -7,21 +7,22 @@
 
 import { Configuration, LogLevel, RedirectRequest } from "@azure/msal-browser";
 
-// The client ID for a multi-tenant SPA (register in Entra ID → App registrations)
-// Override via NEXT_PUBLIC_MSAL_CLIENT_ID env var if you fork this project
+// Skaylink multi-tenant SPA registration. Override for local or customer-hosted
+// deployments through NEXT_PUBLIC_MSAL_CLIENT_ID at build time.
 const CLIENT_ID =
-  process.env.NEXT_PUBLIC_MSAL_CLIENT_ID || "b8fe9cbf-f32d-4af7-87ae-0781bc0126c7";
+  process.env.NEXT_PUBLIC_MSAL_CLIENT_ID || "d2047e2f-68fe-4abf-9daf-ddd544b9fa6f";
 
-// Auto-detect redirect URI at runtime so it works on both localhost and GitHub Pages
+// Use the current origin as the redirect URI. Each deployed origin must be
+// registered as a Single-page application redirect URI in Microsoft Entra ID.
 const REDIRECT_URI =
   typeof window !== "undefined"
-    ? window.location.origin + (window.location.pathname.replace(/\/+$/, "") || "")
-    : process.env.NEXT_PUBLIC_MSAL_REDIRECT_URI ?? "http://localhost:3000";
+    ? window.location.origin
+    : process.env.NEXT_PUBLIC_MSAL_REDIRECT_URI ?? "http://<scrubbed-url-domain>";
 
 export const msalConfig: Configuration = {
   auth: {
     clientId: CLIENT_ID,
-    authority: "https://login.microsoftonline.com/common",
+    authority: "https://<scrubbed-url-domain>/common",
     redirectUri: REDIRECT_URI,
   },
   cache: {
@@ -84,7 +85,7 @@ export function scopesFor(includeSignInLogs: boolean): string[] {
 export const loginRequest: RedirectRequest = { scopes: [...baseScopes] };
 
 export const graphTokenRequest = {
-  scopes: ["https://graph.microsoft.com/.default"],
+  scopes: ["https://<scrubbed-url-domain>/.default"],
 };
 
 /**
